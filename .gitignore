@@ -221,3 +221,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+.DS_Store
+data/
+checkpoints/
+*.pt
+*.safetensors
+
+.DS_Store
+data/
+checkpoints/
+*.pt
+*.safetensors

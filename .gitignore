@@ -233,3 +233,6 @@ data/
 checkpoints/
 *.pt
 *.safetensors
+
+BUDGET.md
+PROJECT_MEMORY.md

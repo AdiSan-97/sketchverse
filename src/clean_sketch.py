@@ -1,0 +1,58 @@
+import cv2
+import numpy as np
+# IMREAD_GRAYSCALE: WE only care about the brightness of the image, not the color
+# photo = cv2.imread("data/my_drawing.jpeg", cv2.IMREAD_GRAYSCALE)
+photo = cv2.imread("data/new_drawing.jpg", cv2.IMREAD_GRAYSCALE)
+print(photo.shape)
+
+# Make every photo 1000 pixels high
+scale = 1000 / photo.shape[0]
+small = cv2.resize(photo, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+
+# Keep only thin dark lines
+brush = np.ones((15, 15), np.uint8)
+lines = cv2.morphologyEx(small, cv2.MORPH_BLACKHAT, brush)
+
+cv2.imwrite("data/a_lines.png", lines)
+
+# Ink or not ink?
+ink = (lines > 30).astype(np.uint8)
+
+# Thicken the lines so nearby ones join
+big_brush = np.ones((25, 25), np.uint8)
+blobs = cv2.dilate(ink, big_brush)
+
+cv2.imwrite("data/b_blobs.png", blobs * 255)
+
+# Find the biggest shape that does not touch the photo's edge
+count, labels, stats, centers = cv2.connectedComponentsWithStats(blobs)
+height, width = small.shape
+biggest = 0
+
+for i in range(1, count):
+    x, y, w, h, area = stats[i]
+    touches_edge = x == 0 or y == 0 or x + w == width or y + h == height
+    if not touches_edge and w * h > biggest:
+        biggest = w * h
+        box = (x, y, w, h)
+
+x, y, w, h = box
+print("Found the drawing at:", x, y, w, h)
+
+# Draw a box around it
+cv2.rectangle(small, (x, y), (x + w, y + h), 0, 4)
+cv2.imwrite("data/c_found.png", small)
+
+# Cut the drawing from the big photo
+left, top = int(x / scale), int(y / scale)
+right, bottom = int((x + w) / scale), int((y + h) / scale)
+drawing = photo[top:bottom, left:right]
+
+# Remove shadows, so the paper is evenly white
+paper = cv2.GaussianBlur(drawing, (0, 0), 40)
+even = cv2.divide(drawing, paper, scale=255)
+
+# Dark pixels become black, everything else becomes white
+clean = np.where(even < 200, 0, 255).astype(np.uint8)
+cv2.imwrite("data/d_clean.png", clean)
+print("Clean size:", clean.shape)

@@ -235,3 +235,5 @@ checkpoints/
 *.safetensors
 
 
+BUDGET.md
+PROJECT_MEMORY.md

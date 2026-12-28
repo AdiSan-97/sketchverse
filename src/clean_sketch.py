@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 # IMREAD_GRAYSCALE: WE only care about the brightness of the image, not the color
 
-photo = cv2.imread("data/new_drawing.jpg", cv2.IMREAD_GRAYSCALE)
+photo = cv2.imread("data/hulk.jpg", cv2.IMREAD_GRAYSCALE)
 print(photo.shape)
 
 # Remove black bars at the top and bottom

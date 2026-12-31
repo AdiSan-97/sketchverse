@@ -1,0 +1,68 @@
+# Push a feature branch -> open a PR into main -> merge it.
+# Branches named wip/... are ignored, so use that prefix for unfinished work.
+#
+# Needs: repo Settings > Actions > General > Workflow permissions >
+#        "Allow GitHub Actions to create and approve pull requests"
+name: Auto PR and merge
+
+on:
+  push:
+    branches-ignore:
+      - main
+      - "wip/**"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# A newer push to the same branch replaces the older run.
+concurrency:
+  group: auto-merge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  auto-merge:
+    # Skip branch deletions, and skip forks of this repo.
+    if: ${{ !github.event.deleted && github.repository == 'AdiSan-97/sketchverse' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+      SHA: ${{ github.sha }}
+      COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+    steps:
+      - name: Create PR and merge
+        run: |
+          ahead=$(gh api "repos/$GH_REPO/compare/main...$SHA" --jq .ahead_by)
+          if [ "$ahead" -eq 0 ]; then
+            echo "Nothing new to merge from $BRANCH."
+            exit 0
+          fi
+
+          # Reuse this branch's open PR if there is one (ignoring forks).
+          pr=$(gh pr list --head "$BRANCH" --base main --state open \
+            --json number,isCrossRepository \
+            --jq 'map(select(.isCrossRepository | not)) | .[0].number // empty')
+          if [ -z "$pr" ]; then
+            title=${COMMIT_MESSAGE%%$'\n'*}
+            url=$(gh pr create --head "$BRANCH" --base main \
+              --title "${title:-$BRANCH}" \
+              --body "Opened automatically after a push to \`$BRANCH\`.")
+            pr=${url##*/}
+          fi
+
+          # GitHub needs a moment to work out whether a new PR can be merged.
+          for attempt in 1 2 3 4 5 6; do
+            state=$(gh pr view "$pr" --json mergeable --jq .mergeable)
+            [ "$state" != "UNKNOWN" ] && break
+            sleep 5
+          done
+          if [ "$state" = "CONFLICTING" ]; then
+            echo "::error::PR #$pr conflicts with main. Merge main into $BRANCH, fix the conflicts, and push again."
+            exit 1
+          fi
+
+          # Merge only the exact commit that was pushed.
+          gh pr merge "$pr" --merge --match-head-commit "$SHA"
